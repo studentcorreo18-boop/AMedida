@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2548a8">
+<title>AMedida</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="net" role="status" hidden>Sin conexión. AMedida sigue funcionando y guarda todo en este dispositivo.</div>
+<header><h1>AMedida</h1><p>Cotiza, cobra y entrega a tu medida</p></header>
+<main id="main"></main>
+<button id="fab" class="fab" aria-label="Agregar">+</button>
+<nav aria-label="Secciones">
+  <button data-view="orders">Pedidos</button>
+  <button data-view="clients">Clientes</button>
+  <button data-view="catalog">Catálogo</button>
+  <button data-view="summary">Resumen</button>
+</nav>
+<div id="toast" role="status" hidden></div>
+<dialog id="dlg"></dialog>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
