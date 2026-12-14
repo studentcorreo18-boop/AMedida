@@ -84,6 +84,13 @@ function validatePayment(order, amount) {
   return null;
 }
 
+/** Valida la estructura de un archivo de respaldo antes de importarlo. */
+function validateBackup(d) {
+  if (!d || !Array.isArray(d.clients) || !Array.isArray(d.orders) || !Array.isArray(d.catalog)) return 'El archivo no es un respaldo de AMedida.';
+  const bad = d.orders.some((o) => !STATUS.includes(o.status) || !Array.isArray(o.items) || !Array.isArray(o.payments));
+  return bad ? 'El respaldo tiene pedidos con formato inválido.' : null;
+}
+
 /* ===== data.js ===== */
 // Capa de datos: persistencia local. Cambiar de almacenamiento solo afecta este archivo.
 const KEY = 'amedida.v1';
@@ -107,6 +114,10 @@ const db = {
 };
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+/** Texto JSON del respaldo, listo para descargar como archivo. */
+const exportJson = (state) =>
+  JSON.stringify({ app: 'AMedida', version: 1, exportedAt: new Date().toISOString(), ...state }, null, 2);
 
 /* ===== app.js ===== */
 // Capa de presentación: vistas, formularios y eventos. Las reglas de negocio viven en domain.js.
@@ -177,7 +188,10 @@ function vSummary() {
   const sum = (k) => live.reduce((acc, o) => acc + totals(o)[k], 0);
   return `<div class="grid"><div class="card"><span>Cobrado</span><b class="big">${money(sum('paid'))}</b></div>
     <div class="card"><span>Por cobrar</span><b class="big">${money(sum('balance'))}</b></div></div><p></p>
-    <div class="card"><span>Pedidos activos</span><b class="big">${S.orders.filter(isOpen).length}</b></div>`;
+    <div class="card"><span>Pedidos activos</span><b class="big">${S.orders.filter(isOpen).length}</b></div>
+    <div class="card"><b>Respaldo de tus datos</b><span>Tus datos viven solo en este dispositivo. Descarga una copia para no perderlos.</span>
+      <div class="row"><button class="primary" data-export>Exportar respaldo</button><button data-import>Importar respaldo</button></div>
+      <input id="file" type="file" accept="application/json,.json" hidden></div>`;
 }
 
 function render() {
@@ -284,6 +298,30 @@ function openOrder(id) {
   if (!d.open) d.showModal();
 }
 
+/* ---------- Respaldo ---------- */
+function exportBackup() {
+  const blob = new Blob([exportJson({ clients: S.clients, orders: S.orders, catalog: S.catalog })], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `amedida-respaldo-${today()}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast('Respaldo descargado.');
+}
+
+async function importBackup(file) {
+  try {
+    const data = JSON.parse(await file.text());
+    const err = validateBackup(data);
+    if (err) return toast(err);
+    if (!confirm('Esto reemplazará los datos actuales de este dispositivo. ¿Continuar?')) return;
+    S.clients = data.clients; S.orders = data.orders; S.catalog = data.catalog;
+    persist(); render(); toast('Respaldo importado.');
+  } catch {
+    toast('El archivo no es un respaldo válido.');
+  }
+}
+
 /* ---------- Eventos ---------- */
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button');
@@ -292,6 +330,8 @@ document.addEventListener('click', (e) => {
   if (d.view) { S.view = d.view; render(); }
   else if (b.id === 'fab') ({ orders: formOrder, clients: formClient, catalog: formCatalog }[S.view])();
   else if (d.order) openOrder(d.order);
+  else if ('export' in d) exportBackup();
+  else if ('import' in d) $('#file').click();
   else if (d.delc) {
     if (S.orders.some((o) => o.clientId === d.delc)) return toast('No se puede eliminar: el cliente tiene pedidos.');
     S.clients = S.clients.filter((c) => c.id !== d.delc);
@@ -299,7 +339,8 @@ document.addEventListener('click', (e) => {
   } else if (d.deli) { S.catalog = S.catalog.filter((i) => i.id !== d.deli); persist(); render(); }
 });
 document.addEventListener('input', (e) => { if (e.target.id === 'q') { S.q = e.target.value; $('#list').innerHTML = listOrders(); } });
-document.addEventListener('change', (e) => { if (e.target.id === 'flt') { S.filter = e.target.value; $('#list').innerHTML = listOrders(); } });
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'file' && e.target.files[0]) { importBackup(e.target.files[0]); e.target.value = ''; } if (e.target.id === 'flt') { S.filter = e.target.value; $('#list').innerHTML = listOrders(); } });
 
 const showNet = () => ($('#net').hidden = navigator.onLine);
 addEventListener('online', showNet);
